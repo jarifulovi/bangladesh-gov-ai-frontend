@@ -23,8 +23,9 @@ type ChatResponse = {
 };
 
 type HistoryMessage = {
-  user_message: string;
-  assistant_response: string;
+  id: string;
+  role: "assistant" | "user";
+  content: string;
   created_at?: string;
 };
 
@@ -34,22 +35,26 @@ const EMPTY_ASSISTANT_MESSAGE: ChatMessage = {
 };
 
 function formatTime(value?: string) {
-  if (!value) {
-    return undefined;
-  }
+  if (!value) return undefined;
+
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return undefined;
-  }
-  return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (Number.isNaN(date.getTime())) return undefined;
+
+  return date.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export default function Home() {
   const router = useRouter();
+
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [currentThreadId, setCurrentThreadId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([EMPTY_ASSISTANT_MESSAGE]);
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    EMPTY_ASSISTANT_MESSAGE,
+  ]);
   const [input, setInput] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
@@ -71,9 +76,7 @@ export default function Home() {
     if (sessionId) {
       await fetch("/api/auth/logout", {
         method: "POST",
-        headers: {
-          "X-Session-Id": sessionId,
-        },
+        headers: { "X-Session-Id": sessionId },
       }).catch(() => {});
     }
 
@@ -88,13 +91,10 @@ export default function Home() {
 
     try {
       const res = await fetch("/api/history", {
-        headers: {
-          "X-Session-Id": sessionId,
-        },
+        headers: { "X-Session-Id": sessionId },
       });
 
       if (res.status === 401) return handleUnauthorized();
-
       if (!res.ok) {
         setStatusMessage("Unable to load history.");
         return;
@@ -104,10 +104,7 @@ export default function Home() {
       setThreads(data);
 
       const nextThread = activeThreadId ?? data[0]?.id ?? null;
-
-      if (nextThread) {
-        setCurrentThreadId(nextThread);
-      }
+      if (nextThread) setCurrentThreadId(nextThread);
     } catch {
       setStatusMessage("Unable to load history.");
     } finally {
@@ -120,9 +117,7 @@ export default function Home() {
 
     try {
       const res = await fetch(`/api/history/${threadId}/messages`, {
-        headers: {
-          "X-Session-Id": sessionId,
-        },
+        headers: { "X-Session-Id": sessionId },
       });
 
       if (res.status === 401) return handleUnauthorized();
@@ -139,18 +134,11 @@ export default function Home() {
 
       const data: HistoryMessage[] = await res.json();
 
-      const mapped: ChatMessage[] = data.flatMap((item) => [
-        {
-          role: "user",
-          text: item.user_message,
-          time: formatTime(item.created_at),
-        },
-        {
-          role: "assistant",
-          text: item.assistant_response,
-          time: formatTime(item.created_at),
-        },
-      ]);
+      const mapped: ChatMessage[] = data.map((item) => ({
+        role: item.role,
+        text: item.content,
+        time: formatTime(item.created_at),
+      }));
 
       setMessages(mapped.length ? mapped : [EMPTY_ASSISTANT_MESSAGE]);
     } catch {
@@ -188,7 +176,6 @@ export default function Home() {
   };
 
   const handleSelectThread = (threadId: string) => {
-    if (!threadId) return;
     setCurrentThreadId(threadId);
     setStatusMessage("");
   };
@@ -257,138 +244,139 @@ export default function Home() {
 
   if (isCheckingAuth) return null;
 
-  return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#fdf7ee,_#f3f7f6_45%,_#e8efed_100%)] px-4 py-6 md:px-8 md:py-8">
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 md:grid-cols-[minmax(240px,320px)_minmax(0,1fr)]">
-        <aside className="flex h-full flex-col gap-6 rounded-[28px] bg-gradient-to-br from-[#0f1f1f] via-[#0f2a26] to-[#12332f] p-6 text-[#e6f1ef] shadow-[0_24px_80px_rgba(12,20,20,0.2)] md:sticky md:top-8 md:h-[calc(100vh-64px)]">
-          <div className="flex items-center gap-3">
-            <div className="h-[38px] w-[38px] rounded-[12px] bg-[radial-gradient(circle_at_top_right,_#f0a94a,_#2f746f)] shadow-[0_8px_20px_rgba(240,169,74,0.35)]" />
+return (
+  <div className="h-screen w-screen bg-gradient-to-br from-stone-50 via-white to-stone-100">
+    <div className="grid h-full w-full grid-cols-[280px_1fr] gap-4 p-4">
+
+      {/* SIDEBAR */}
+      <aside className="flex h-full flex-col gap-5 rounded-2xl bg-white/80 backdrop-blur-xl border border-stone-200/60 p-5 text-stone-800 shadow-lg">
+
+        <div className="flex items-center gap-3">
+          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-amber-500 to-emerald-600 shadow-md" />
           <div>
-            <p className="text-[20px] font-semibold tracking-[-0.4px]">GovChat</p>
-            <p className="text-[12px] uppercase tracking-[1.8px] text-[rgba(230,241,239,0.7)]">
+            <p className="text-xl font-medium tracking-tight">GovChat</p>
+            <p className="text-[11px] uppercase tracking-wider text-stone-500">
               Public service assistant
             </p>
           </div>
         </div>
 
-          <button
-            className="rounded-full border border-[rgba(240,169,74,0.4)] bg-[rgba(240,169,74,0.12)] px-4 py-3 text-sm font-semibold text-[#f7d6aa] transition hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(240,169,74,0.2)]"
-            type="button"
-            onClick={handleNewChat}
-          >
-            New chat
-          </button>
+        <button
+          onClick={handleNewChat}
+          className="rounded-xl border border-stone-200 bg-gradient-to-r from-stone-50 to-white px-4 py-2.5 text-sm font-medium text-stone-700 transition-all hover:border-stone-300 hover:shadow-sm"
+        >
+          + New chat
+        </button>
 
-          <div className="text-[12px] uppercase tracking-[1.6px] text-[rgba(230,241,239,0.6)]">
-            History
-          </div>
-          <ul className="flex flex-col gap-3">
-            {threads.length ? (
-              threads.map((thread) => (
-                <li key={thread.id}>
-                  <button
-                    className={`flex w-full flex-col gap-2 rounded-[14px] border px-3 py-2 text-left text-sm transition ${
-                      thread.id === currentThreadId
-                        ? "border-[rgba(240,169,74,0.6)] bg-[rgba(240,169,74,0.14)] text-[#f7e7d2]"
-                        : "border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.06)] text-[rgba(230,241,239,0.9)] hover:-translate-y-0.5 hover:border-[rgba(240,169,74,0.35)]"
-                    }`}
-                    type="button"
-                    onClick={() => handleSelectThread(thread.id)}
-                  >
-                    <span className="font-semibold">
-                      {thread.title || "Untitled chat"}
-                    </span>
-                    <span className="text-[11px] uppercase tracking-[1px] text-[rgba(230,241,239,0.65)]">
-                      {formatTime(thread.created_at) || ""}
-                    </span>
-                  </button>
-                </li>
-              ))
-            ) : (
-              <li className="rounded-[14px] border border-dashed border-[rgba(255,255,255,0.2)] px-3 py-2 text-[13px] text-[rgba(230,241,239,0.6)]">
-                {isLoadingThreads ? "Loading history..." : "No chats yet."}
+        <div className="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+          History
+        </div>
+
+        <ul className="flex flex-col gap-2 overflow-y-auto">
+          {threads.length ? (
+            threads.map((thread) => (
+              <li key={thread.id}>
+                <button
+                  onClick={() => handleSelectThread(thread.id)}
+                  className={`w-full rounded-xl px-3 py-2 text-left text-sm transition-all ${
+                    thread.id === currentThreadId
+                      ? "bg-amber-50 border border-amber-200/50 shadow-sm"
+                      : "hover:bg-stone-50"
+                  }`}
+                >
+                  <div className="font-medium truncate">
+                    {thread.title || "Untitled chat"}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-stone-500">
+                    {formatTime(thread.created_at) || ""}
+                  </div>
+                </button>
               </li>
-            )}
-          </ul>
+            ))
+          ) : (
+            <li className="px-3 py-4 text-center text-xs text-stone-500">
+              {isLoadingThreads ? "Loading..." : "No chats yet"}
+            </li>
+          )}
+        </ul>
 
-          <div className="mt-auto flex flex-col gap-3">
-            <button
-              className="rounded-full border border-[rgba(255,255,255,0.2)] px-4 py-2 text-xs font-semibold uppercase tracking-[1.6px] text-[rgba(230,241,239,0.7)] transition hover:border-[rgba(240,169,74,0.6)] hover:text-[#f7e7d2]"
-              type="button"
-              onClick={handleLogout}
+        <button 
+          onClick={handleLogout}
+          className="mt-auto rounded-xl border border-stone-200 px-4 py-2.5 text-left text-sm text-stone-600 transition-all hover:bg-stone-50"
+        >
+          Log out
+        </button>
+      </aside>
+
+      {/* MAIN */}
+      <main className="flex h-full flex-col rounded-2xl bg-white shadow-xl border border-stone-200/60 overflow-hidden">
+
+        {/* HEADER */}
+        <div className="border-b border-stone-100 bg-white/80 backdrop-blur-sm px-6 py-4">
+          <h2 className="text-base font-semibold text-stone-800">
+            National Services Chat
+          </h2>
+          <p className="text-xs text-stone-500 mt-0.5">
+            Ask about services, policies, and procedures
+          </p>
+        </div>
+
+        {/* CHAT AREA */}
+        <section className="flex-1 overflow-y-auto px-6 py-6 space-y-4 bg-gradient-to-b from-stone-50/50 to-white">
+
+          {messages.map((m, i) => (
+            <div
+              key={i}
+              className={`flex w-full ${
+                m.role === "user" ? "justify-end" : "justify-start"
+              } animate-in fade-in slide-in-from-bottom-2 duration-200`}
             >
-              Log out
-            </button>
-            <div className="text-[12px] text-[rgba(230,241,239,0.55)]">
-              {sessionId ? "Session active." : "Redirecting to sign in..."}
-            </div>
-          </div>
-        </aside>
-
-        <main className="flex flex-col gap-6 rounded-[28px] border border-[rgba(15,31,31,0.12)] bg-[rgba(255,255,255,0.72)] p-6 shadow-[0_24px_80px_rgba(12,20,20,0.15)] backdrop-blur-[18px] md:p-8">
-          <header className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-[26px] font-semibold tracking-[-0.5px] text-[#0d1a17]">
-                National Services Chat
-              </p>
-              <p className="text-[14px] text-[#4a5a58]">
-                Guidance, forms, and policy summaries in one place.
-              </p>
-            </div>
-            <div className="flex items-center gap-2 text-[12px] uppercase tracking-[1px] text-[#4a5a58]">
-              <span className="h-2 w-2 rounded-full bg-[#f0a94a] shadow-[0_0_12px_rgba(240,169,74,0.6)]" />
-              {headerStatus}
-            </div>
-          </header>
-
-          <section className="flex min-h-[360px] flex-1 flex-col gap-4 rounded-[20px] border border-[rgba(255,255,255,0.7)] bg-[rgba(255,255,255,0.85)] p-4">
-            {messages.map((message, index) => (
               <div
-                key={`${message.role}-${index}`}
-                className={`max-w-[70%] rounded-[16px] border px-4 py-3 text-sm ${
-                  message.role === "assistant"
-                    ? "self-start border-[rgba(45,42,37,0.08)] bg-[#f4f0e8] text-[#2d2a25]"
-                    : "self-end border-[rgba(15,31,31,0.2)] bg-[#153734] text-[#f4fbfa]"
+                className={`max-w-[75%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words shadow-sm ${
+                  m.role === "user"
+                    ? "bg-gradient-to-br from-stone-800 to-stone-900 text-white rounded-br-md"
+                    : "bg-white text-stone-700 border border-stone-200 rounded-bl-md"
                 }`}
               >
-                <p className="leading-relaxed">{message.text}</p>
-                {message.time ? (
-                  <span className="mt-2 block text-[11px] opacity-70">
-                    {message.time}
-                  </span>
-                ) : null}
+                <p>{m.text}</p>
+                {m.time && (
+                  <div className="mt-1 text-[10px] opacity-50">
+                    {m.time}
+                  </div>
+                )}
               </div>
-            ))}
-          </section>
-
-          {statusMessage ? (
-            <div
-              className="rounded-[12px] border border-[rgba(194,66,54,0.3)] bg-[rgba(194,66,54,0.12)] px-4 py-2 text-[13px] text-[#7a1d16]"
-              role="status"
-            >
-              {statusMessage}
             </div>
-          ) : null}
+          ))}
 
-          <form className="grid grid-cols-[1fr_auto] gap-3" onSubmit={handleSubmit}>
+        </section>
+
+        {/* INPUT */}
+        <div className="border-t border-stone-100 bg-white px-5 py-4">
+          <form onSubmit={handleSubmit} className="flex gap-3">
             <input
-              className="rounded-[14px] border border-[rgba(13,26,23,0.1)] bg-[rgba(255,255,255,0.9)] px-4 py-3 text-sm focus:border-[rgba(240,169,74,0.6)] focus:outline-none focus:ring-2 focus:ring-[rgba(240,169,74,0.35)]"
-              type="text"
-              placeholder="Ask about a service, policy, or requirement..."
               value={input}
-              onChange={(event) => setInput(event.target.value)}
-              disabled={!sessionId || isSending}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Type your message..."
+              className="flex-1 rounded-xl border border-stone-200 bg-stone-50/30 px-4 py-2.5 text-sm outline-none transition-all focus:border-stone-300 focus:bg-white focus:shadow-sm"
             />
             <button
-              className="rounded-[14px] border border-[rgba(13,26,23,0.15)] bg-[#f0a94a] px-5 py-3 text-sm font-semibold text-[#2a1b0a] transition hover:-translate-y-0.5 hover:shadow-[0_12px_24px_rgba(240,169,74,0.2)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none"
-              type="submit"
-              disabled={!sessionId || isSending}
+              disabled={isSending}
+              className="rounded-xl bg-gradient-to-r from-stone-800 to-stone-900 px-6 py-2.5 text-sm font-medium text-white transition-all hover:shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {isSending ? "Sending..." : "Send"}
+              {isSending ? (
+                <span className="flex items-center gap-1">
+                  <span className="inline-block h-3 w-3 animate-pulse rounded-full bg-white/80" />
+                  ...
+                </span>
+              ) : (
+                "Send"
+              )}
             </button>
           </form>
-        </main>
-      </div>
+        </div>
+
+      </main>
     </div>
-  );
+  </div>
+);
 }
